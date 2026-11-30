@@ -19,6 +19,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/fabriciogl/hexagoon-postgres/go/internal/banco"
 	"github.com/fabriciogl/hexagoon-postgres/go/internal/banco/dados"
 	"github.com/fabriciogl/hexagoon-postgres/go/internal/config"
 	"github.com/fabriciogl/hexagoon-postgres/go/internal/erros"
@@ -116,4 +117,17 @@ func (a *App) EscreveErro(w http.ResponseWriter, r *http.Request, err error) {
 	}
 	a.Log.Error("erro não tratado", "metodo", r.Method, "url", r.URL.String(), "erro", err)
 	EscreveJSON(w, http.StatusInternalServerError, map[string]any{"detail": "Internal Server Error"})
+}
+
+// ConcluiSoftDelete trata o resultado de um UPDATE de soft delete (equivalente a
+// encerra_softdelete): erro de dados ou nenhuma linha afetada vira SQLDeleteException.
+func (r *Requisicao) ConcluiSoftDelete(id int32, linhas int64, err error) error {
+	if banco.ErroDeDados(err) || (err == nil && linhas == 0) {
+		return erros.SQLDelete(id)
+	}
+	if err != nil {
+		return err
+	}
+	r.Sucesso = map[string]string{"resultado": "Conteúdo deletado."}
+	return nil
 }

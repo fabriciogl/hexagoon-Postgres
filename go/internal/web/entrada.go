@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/mail"
+	"reflect"
 	"strconv"
 	"time"
 
@@ -60,17 +61,18 @@ func ValidaEmail(campo string, v *string) error {
 	return nil
 }
 
-// Campo é um par nome/valor para Obrigatorios.
+// Campo é um par nome/valor para Obrigatorios. Valor deve ser um ponteiro
+// (*string, *int32, ...); nil significa "não informado".
 type Campo struct {
 	Nome  string
-	Valor *string
+	Valor any
 }
 
 // Obrigatorios devolve 422 listando os campos nil (equivalente a "field required").
 func Obrigatorios(campos ...Campo) error {
 	var det []erros.DetalheValidacao
 	for _, c := range campos {
-		if c.Valor == nil {
+		if c.Valor == nil || reflect.ValueOf(c.Valor).IsNil() {
 			det = append(det, erros.DetalheValidacao{Loc: []any{"body", c.Nome}, Msg: "field required", Type: "value_error.missing"})
 		}
 	}
@@ -102,4 +104,15 @@ func Texto(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+// ComID adapta um endpoint que recebe o parâmetro de rota {id}.
+func ComID(fn func(rq *Requisicao, id int32) error) func(*Requisicao) error {
+	return func(rq *Requisicao) error {
+		id, err := rq.PathInt("id")
+		if err != nil {
+			return err
+		}
+		return fn(rq, id)
+	}
 }

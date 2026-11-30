@@ -14,11 +14,11 @@ var escopos = []string{"root", "admin"}
 // Rotas equivale ao APIRouter(prefix="/usuario").
 func Rotas(a *web.App) http.Handler {
 	r := chi.NewRouter()
-	r.Get("/{id}", a.Endpoint(http.StatusOK, escopos, find))
+	r.Get("/{id}", a.Endpoint(http.StatusOK, escopos, web.ComID(find)))
 	r.Post("/", a.Endpoint(http.StatusCreated, escopos, create))
-	r.Put("/{id}", a.Endpoint(http.StatusOK, escopos, update))
-	r.Delete("/{id}", a.Endpoint(http.StatusOK, escopos, softdelete))
-	r.Delete("/{id}/inactivate", a.Endpoint(http.StatusOK, escopos, inactivate))
+	r.Put("/{id}", a.Endpoint(http.StatusOK, escopos, web.ComID(update)))
+	r.Delete("/{id}", a.Endpoint(http.StatusOK, escopos, web.ComID(softdelete)))
+	r.Delete("/{id}/inactivate", a.Endpoint(http.StatusOK, escopos, web.ComID(inactivate)))
 	return r
 }
 
@@ -31,11 +31,7 @@ func executa(op string, o *operacao) error {
 	return Acoes.Executa(op, o)
 }
 
-func find(rq *web.Requisicao) error {
-	id, err := rq.PathInt("id")
-	if err != nil {
-		return err
-	}
+func find(rq *web.Requisicao, id int32) error {
 	return executa("find", &operacao{Requisicao: rq, id: id})
 }
 
@@ -47,11 +43,7 @@ func create(rq *web.Requisicao) error {
 	return executa("create", o)
 }
 
-func update(rq *web.Requisicao) error {
-	id, err := rq.PathInt("id")
-	if err != nil {
-		return err
-	}
+func update(rq *web.Requisicao, id int32) error {
 	o := &operacao{Requisicao: rq, id: id}
 	if err := rq.LeJSON(&o.model); err != nil {
 		return err
@@ -59,18 +51,10 @@ func update(rq *web.Requisicao) error {
 	return executa("update", o)
 }
 
-func softdelete(rq *web.Requisicao) error {
-	id, err := rq.PathInt("id")
-	if err != nil {
-		return err
-	}
+func softdelete(rq *web.Requisicao, id int32) error {
 	return executa("softdelete", &operacao{Requisicao: rq, id: id})
 }
 
-func inactivate(rq *web.Requisicao) error {
-	id, err := rq.PathInt("id")
-	if err != nil {
-		return err
-	}
+func inactivate(rq *web.Requisicao, id int32) error {
 	return executa("inactivate", &operacao{Requisicao: rq, id: id})
 }

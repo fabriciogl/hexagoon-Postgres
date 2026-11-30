@@ -97,7 +97,7 @@ func geraToken(o *operacao) error {
 	roles := []role.RoleOut{}
 	for _, r := range linhas {
 		siglas = append(siglas, web.Texto(r.Sigla))
-		roles = append(roles, role.RoleOut{ID: r.RoleID, Sigla: web.Texto(r.Sigla), Descricao: web.Texto(r.Descricao)})
+		roles = append(roles, role.NovaSaida(r.RoleID, r.Sigla, r.Descricao))
 	}
 
 	token, exp, err := auth.Gera(o.Cfg.JWTHash, o.Cfg.JWTAlgo, o.usuario.ID, o.IP(), siglas, time.Now())

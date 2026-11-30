@@ -68,14 +68,7 @@ func inativa(o *operacao) error {
 // softDelete (acao_5 + encerra_softdelete).
 func softDelete(o *operacao) error {
 	n, err := o.Q.SoftDeleteUsuario(o.Ctx, dados.SoftDeleteUsuarioParams{ID: o.id, DeletadorID: o.UsuarioID()})
-	if banco.ErroDeDados(err) || (err == nil && n == 0) {
-		return erros.SQLDelete(o.id)
-	}
-	if err != nil {
-		return err
-	}
-	o.Sucesso = map[string]string{"resultado": "Conteúdo deletado."}
-	return nil
+	return o.ConcluiSoftDelete(o.id, n, err)
 }
 
 // retornaUsuario (acao_1 / encerra_create / encerra_update): monta o UsuarioOut.
@@ -87,7 +80,7 @@ func retornaUsuario(o *operacao) error {
 	out := UsuarioOut{ID: o.data.ID, Nome: web.Texto(o.data.Nome), Email: web.Texto(o.data.Email), ARoles: []AsRoleOut{}}
 	for _, r := range roles {
 		out.ARoles = append(out.ARoles, AsRoleOut{
-			Role:     role.RoleOut{ID: r.RoleID, Sigla: web.Texto(r.Sigla), Descricao: web.Texto(r.Descricao)},
+			Role:     role.NovaSaida(r.RoleID, r.Sigla, r.Descricao),
 			CriadoEm: web.NovaDataHora(r.CriadoEm),
 		})
 	}

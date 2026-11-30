@@ -6,15 +6,19 @@ Este é o port da API Python (FastAPI + SQLAlchemy) para Go. Ele fica nesta past
 
 ## Status da migração
 
-| Domínio | Python | Go |
-|---|---|---|
-| `/` (hello world), `/estaticos`, CORS | ✅ | ✅ |
-| `/autenticacao`, `/autenticacao/recuperar` | ✅ | ✅ |
-| `/usuario` (find, create, update, delete, inactivate) | ✅ | ✅ |
-| `/role` | ✅ | ⏳ próxima etapa |
-| `/as_usuario_role` | ✅ | ⏳ próxima etapa |
-| `/as_role_precedencia` | ✅ | ⏳ próxima etapa |
-| OpenAPI / Swagger | ✅ | ⏳ próxima etapa |
+Todos os endpoints do Python foram portados:
+
+| Domínio | Rotas |
+|---|---|
+| raiz, estáticos, CORS | `GET /`, `GET /estaticos/*` |
+| Auth | `POST /autenticacao`, `POST /autenticacao/recuperar` |
+| Usuário | `GET/PUT/DELETE /usuario/{id}`, `POST /usuario`, `DELETE /usuario/{id}/inactivate` |
+| Role | `GET/PUT/DELETE /role/{id}`, `POST /role` |
+| Associação usuário-role | `GET/PUT/DELETE /as_usuario_role/{id}`, `POST /as_usuario_role` |
+| Associação role-precedência | `GET/PUT/DELETE /as_role_precedencia/{id}`, `POST /as_role_precedencia` |
+| Documentação | `GET /docs` (Swagger UI) e `GET /openapi.json` |
+
+Não foram portados os templates Jinja2 de artigos, o `extrator/` (MongoDB), o notebook e o logger do GCP, que já estava desativado no Python.
 
 ## Estrutura
 
@@ -30,7 +34,11 @@ internal/pipeline/        RegrasInitiallizer/AcoesInitiallizer com registro expl
 internal/web/             ResponseHandler, transação por requisição, valida_token/valida_role
 internal/auth/            geração e validação do JWT
 internal/erros/           as HTTPException do projeto (SQLFind 406, Regra 422, ...)
-internal/<dominio>/       model.go, regras.go, acoes.go, endpoints.go
+internal/usuario/         model.go, regras.go, acoes.go, endpoints.go
+internal/role/            model.go + role.go (regras, ações e endpoints)
+internal/asusuariorole/   associação usuário-role
+internal/asroleprecedencia/ associação role-precedência
+internal/servidor/        roteador, openapi.yaml, /docs
 teste/                    testes de integração (port de testes/endpoints)
 ```
 
@@ -56,10 +64,22 @@ Regras e ações de uma operação compartilham o mesmo estado (`operacao`). Por
 - **Login sem email ou senha:** `POST /autenticacao` sem `email` ou `senha` responde 422 em vez de 500.
 - **Resposta do delete:** `DELETE /usuario/{id}` devolve `{"resultado": "Conteúdo deletado."}`. No Python faltava o `return` e a resposta era `null`.
 - **Campo `sub` do JWT:** é emitido como string, como pede a RFC 7519. A validação aceita string ou número, então tokens emitidos pela versão Python continuam válidos.
+- **Role (`POST/PUT /role`):** `sigla` e `descricao` são obrigatórios no create. A sigla também precisa ser única, já que a autorização é decidida pela sigla; duplicada, a resposta é 422.
+- **Associações (`/as_usuario_role` e `/as_role_precedencia`):** os dois ids são obrigatórios no create. No update, o código passa a verificar se os ids informados existem (406) e se a associação ficaria duplicada (422). No Python, um id inexistente virava um 406 genérico por erro de chave estrangeira, e a duplicidade não era verificada.
+- **Mensagem de usuário inexistente em `/as_usuario_role`:** a mensagem mostrava `id None`; agora mostra o `usuario_id` informado.
+- **Proteção da role root:** a regra "não remover a role root do usuário root" passa a valer também no `PUT /as_usuario_role/{id}`, porque trocar o usuário ou a role dessa associação tem o mesmo efeito que removê-la.
+- **Precedência duplicada:** a verificação em `POST /as_role_precedencia` acessava um atributo inexistente (`a.role.sigla`) e respondia 500 sempre que a precedência já tinha alguma sub-role. Agora responde 422 "Precedencia possui a role informada.".
+- **Arquivos estáticos:** `/estaticos` aceita apenas GET e HEAD, como o `StaticFiles` do Starlette.
 - **Senha do root na carga inicial:** usa `root_pass`. O `load_data.py` usava `settings.root_senha`, uma chave que não existe.
 - **Commit:** o commit acontece antes de enviar a resposta. Assim o cliente nunca recebe sucesso de uma escrita que falhou.
 
 Hashes bcrypt já gravados pelo passlib (`$2b$07$...`) continuam válidos, então os usuários existentes não precisam trocar de senha.
+
+## Documentação da API (OpenAPI)
+
+O spec fica em `internal/servidor/openapi.yaml` e é escrito à mão. Ele é servido em `/openapi.json` e visualizado em `/docs` (Swagger UI carregado de CDN).
+
+O teste `TestOpenAPICobreTodasAsRotas` falha se uma rota existir no código e não no spec, ou o contrário. Por isso, ao criar ou remover um endpoint, atualize também o `openapi.yaml`.
 
 ## Configuração
 

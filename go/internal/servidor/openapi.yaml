@@ -1,0 +1,402 @@
+openapi: 3.0.3
+info:
+  title: Hexagoon (Go)
+  version: 0.1.0
+  description: |
+    Port em Go da API Hexagoon (antes em FastAPI).
+    Autentique em POST /autenticacao e use o token como `Authorization: Bearer <token>`.
+    O token só vale para o IP que fez o login e expira em 8 horas.
+
+tags:
+  - name: Auth
+  - name: Usuário
+  - name: Role
+  - name: Associação Usuário Role
+  - name: Associação Role Precedencia
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    id:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer }
+
+  responses:
+    NaoAutorizado:
+      description: Token ausente, inválido, expirado, de outro IP, ou usuário sem permissão.
+      content: { application/json: { schema: { $ref: "#/components/schemas/Message" } } }
+    NaoEncontrado:
+      description: Objeto não encontrado (SQLFindException) ou erro ao gravar (SQLCreateException).
+      content: { application/json: { schema: { $ref: "#/components/schemas/Message" } } }
+    Invalido:
+      description: Entrada inválida ou regra de negócio violada.
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: "#/components/schemas/Message"
+              - $ref: "#/components/schemas/ValidationError"
+    Deletado:
+      description: Soft delete realizado.
+      content: { application/json: { schema: { $ref: "#/components/schemas/Resultado" } } }
+
+  schemas:
+    Message:
+      type: object
+      properties: { detail: { type: string } }
+    ValidationError:
+      type: object
+      properties:
+        detail:
+          type: array
+          items:
+            type: object
+            properties:
+              loc: { type: array, items: { oneOf: [ { type: string }, { type: integer } ] } }
+              msg: { type: string }
+              type: { type: string }
+    Resultado:
+      type: object
+      properties: { resultado: { type: string } }
+
+    RoleIn:
+      type: object
+      description: Em create, sigla e descricao são obrigatórios; em update, apenas os informados são alterados.
+      properties:
+        sigla: { type: string, maxLength: 10 }
+        descricao: { type: string, maxLength: 150 }
+    RoleOut:
+      type: object
+      properties:
+        id: { type: integer }
+        sigla: { type: string }
+        descricao: { type: string }
+
+    UsuarioIn:
+      type: object
+      description: Em create, todos os campos são obrigatórios; em update, apenas os informados são alterados (o email não pode mudar).
+      properties:
+        nome: { type: string, maxLength: 150 }
+        email: { type: string, format: email, maxLength: 150 }
+        senha: { type: string, format: password }
+    UsuarioTokenIn:
+      type: object
+      required: [email, senha]
+      properties:
+        email: { type: string, format: email }
+        senha: { type: string, format: password }
+    UsuarioOut:
+      type: object
+      properties:
+        id: { type: integer }
+        nome: { type: string }
+        email: { type: string, format: email }
+        a_roles:
+          type: array
+          items:
+            type: object
+            properties:
+              role: { $ref: "#/components/schemas/RoleOut" }
+              criado_em: { type: string, format: date-time }
+    UsuarioOutReduzido:
+      type: object
+      properties:
+        id: { type: integer }
+        nome: { type: string }
+        email: { type: string, format: email }
+
+    AutenticacaoOut:
+      type: object
+      properties:
+        token: { type: string }
+        exp: { type: string, format: date-time }
+        roles: { type: array, items: { $ref: "#/components/schemas/RoleOut" } }
+
+    AsUsuarioRoleIn:
+      type: object
+      description: Em create, os dois campos são obrigatórios.
+      properties:
+        usuario_id: { type: integer }
+        role_id: { type: integer }
+    AsUsuarioRoleOut:
+      type: object
+      properties:
+        id: { type: integer }
+        usuario: { $ref: "#/components/schemas/UsuarioOutReduzido" }
+        role: { $ref: "#/components/schemas/RoleOut" }
+        criado_em: { type: string, format: date-time }
+
+    AsRolePrecedenciaIn:
+      type: object
+      description: Em create, os dois campos são obrigatórios. A precedência herda o acesso da sub-role.
+      properties:
+        sub_role_id: { type: integer }
+        precedencia_id: { type: integer }
+    AsRolePrecedenciaOut:
+      type: object
+      properties:
+        id: { type: integer }
+        precedencia: { $ref: "#/components/schemas/RoleOut" }
+        sub_role: { $ref: "#/components/schemas/RoleOut" }
+        criado_em: { type: string, format: date-time }
+
+paths:
+  /:
+    get:
+      summary: Hello World
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { type: object, properties: { resultado: { type: string } } } } }
+
+  # ---------------- Auth ----------------
+  /autenticacao:
+    post:
+      tags: [Auth]
+      summary: Login (gera token JWT)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/UsuarioTokenIn" } } }
+      responses:
+        "201":
+          description: Token gerado
+          content: { application/json: { schema: { $ref: "#/components/schemas/AutenticacaoOut" } } }
+        "401": { $ref: "#/components/responses/NaoAutorizado" }
+        "422": { $ref: "#/components/responses/Invalido" }
+  /autenticacao/recuperar:
+    post:
+      tags: [Auth]
+      summary: Recuperação de conta (reativa o usuário)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/UsuarioTokenIn" } } }
+      responses:
+        "202":
+          description: Solicitação aceita
+          content: { application/json: { schema: { $ref: "#/components/schemas/Message" } } }
+        "406": { $ref: "#/components/responses/NaoEncontrado" }
+        "422": { $ref: "#/components/responses/Invalido" }
+
+  # ---------------- Usuário ----------------
+  /usuario:
+    post:
+      tags: [Usuário]
+      summary: Cria usuário
+      security: [ { bearerAuth: [] } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/UsuarioIn" } } }
+      responses:
+        "201":
+          description: Criado
+          content: { application/json: { schema: { $ref: "#/components/schemas/UsuarioOut" } } }
+        "401": { $ref: "#/components/responses/NaoAutorizado" }
+        "406": { $ref: "#/components/responses/NaoEncontrado" }
+        "422": { $ref: "#/components/responses/Invalido" }
+  /usuario/{id}:
+    parameters: [ { $ref: "#/components/parameters/id" } ]
+    get:
+      tags: [Usuário]
+      summary: Busca usuário ativo
+      security: [ { bearerAuth: [] } ]
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/UsuarioOut" } } }
+        "401": { $ref: "#/components/responses/NaoAutorizado" }
+        "406": { $ref: "#/components/responses/NaoEncontrado" }
+    put:
+      tags: [Usuário]
+      summary: Altera usuário ativo
+      security: [ { bearerAuth: [] } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/UsuarioIn" } } }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/UsuarioOut" } } }
+        "401": { $ref: "#/components/responses/NaoAutorizado" }
+        "406": { $ref: "#/components/responses/NaoEncontrado" }
+        "422": { $ref: "#/components/responses/Invalido" }
+    delete:
+      tags: [Usuário]
+      summary: Soft delete de usuário
+      security: [ { bearerAuth: [] } ]
+      responses:
+        "200": { $ref: "#/components/responses/Deletado" }
+        "401": { $ref: "#/components/responses/NaoAutorizado" }
+        "406": { $ref: "#/components/responses/NaoEncontrado" }
+  /usuario/{id}/inactivate:
+    parameters: [ { $ref: "#/components/parameters/id" } ]
+    delete:
+      tags: [Usuário]
+      summary: Inativa usuário
+      security: [ { bearerAuth: [] } ]
+      responses:
+        "200":
+          description: Inativado
+          content: { application/json: { schema: { $ref: "#/components/schemas/Resultado" } } }
+        "401": { $ref: "#/components/responses/NaoAutorizado" }
+        "406": { $ref: "#/components/responses/NaoEncontrado" }
+
+  # ---------------- Role ----------------
+  /role:
+    post:
+      tags: [Role]
+      summary: Cria role
+      security: [ { bearerAuth: [] } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/RoleIn" } } }
+      responses:
+        "201":
+          description: Criada
+          content: { application/json: { schema: { $ref: "#/components/schemas/RoleOut" } } }
+        "401": { $ref: "#/components/responses/NaoAutorizado" }
+        "406": { $ref: "#/components/responses/NaoEncontrado" }
+        "422": { $ref: "#/components/responses/Invalido" }
+  /role/{id}:
+    parameters: [ { $ref: "#/components/parameters/id" } ]
+    get:
+      tags: [Role]
+      summary: Busca role
+      security: [ { bearerAuth: [] } ]
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/RoleOut" } } }
+        "401": { $ref: "#/components/responses/NaoAutorizado" }
+        "406": { $ref: "#/components/responses/NaoEncontrado" }
+    put:
+      tags: [Role]
+      summary: Altera role
+      security: [ { bearerAuth: [] } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/RoleIn" } } }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/RoleOut" } } }
+        "401": { $ref: "#/components/responses/NaoAutorizado" }
+        "406": { $ref: "#/components/responses/NaoEncontrado" }
+        "422": { $ref: "#/components/responses/Invalido" }
+    delete:
+      tags: [Role]
+      summary: Soft delete de role
+      security: [ { bearerAuth: [] } ]
+      responses:
+        "200": { $ref: "#/components/responses/Deletado" }
+        "401": { $ref: "#/components/responses/NaoAutorizado" }
+        "406": { $ref: "#/components/responses/NaoEncontrado" }
+
+  # ---------------- Associação Usuário Role ----------------
+  /as_usuario_role:
+    post:
+      tags: [Associação Usuário Role]
+      summary: Atribui role a usuário
+      security: [ { bearerAuth: [] } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AsUsuarioRoleIn" } } }
+      responses:
+        "201":
+          description: Criada
+          content: { application/json: { schema: { $ref: "#/components/schemas/AsUsuarioRoleOut" } } }
+        "401": { $ref: "#/components/responses/NaoAutorizado" }
+        "406": { $ref: "#/components/responses/NaoEncontrado" }
+        "422": { $ref: "#/components/responses/Invalido" }
+  /as_usuario_role/{id}:
+    parameters: [ { $ref: "#/components/parameters/id" } ]
+    get:
+      tags: [Associação Usuário Role]
+      summary: Busca associação
+      security: [ { bearerAuth: [] } ]
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/AsUsuarioRoleOut" } } }
+        "401": { $ref: "#/components/responses/NaoAutorizado" }
+        "406": { $ref: "#/components/responses/NaoEncontrado" }
+    put:
+      tags: [Associação Usuário Role]
+      summary: Altera associação
+      security: [ { bearerAuth: [] } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AsUsuarioRoleIn" } } }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/AsUsuarioRoleOut" } } }
+        "401": { $ref: "#/components/responses/NaoAutorizado" }
+        "406": { $ref: "#/components/responses/NaoEncontrado" }
+        "422": { $ref: "#/components/responses/Invalido" }
+    delete:
+      tags: [Associação Usuário Role]
+      summary: Remove role do usuário (soft delete)
+      security: [ { bearerAuth: [] } ]
+      responses:
+        "200": { $ref: "#/components/responses/Deletado" }
+        "401": { $ref: "#/components/responses/NaoAutorizado" }
+        "406": { $ref: "#/components/responses/NaoEncontrado" }
+        "422": { $ref: "#/components/responses/Invalido" }
+
+  # ---------------- Associação Role Precedencia ----------------
+  /as_role_precedencia:
+    post:
+      tags: [Associação Role Precedencia]
+      summary: Cria precedência entre roles
+      security: [ { bearerAuth: [] } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AsRolePrecedenciaIn" } } }
+      responses:
+        "201":
+          description: Criada
+          content: { application/json: { schema: { $ref: "#/components/schemas/AsRolePrecedenciaOut" } } }
+        "401": { $ref: "#/components/responses/NaoAutorizado" }
+        "406": { $ref: "#/components/responses/NaoEncontrado" }
+        "422": { $ref: "#/components/responses/Invalido" }
+  /as_role_precedencia/{id}:
+    parameters: [ { $ref: "#/components/parameters/id" } ]
+    get:
+      tags: [Associação Role Precedencia]
+      summary: Busca precedência
+      security: [ { bearerAuth: [] } ]
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/AsRolePrecedenciaOut" } } }
+        "401": { $ref: "#/components/responses/NaoAutorizado" }
+        "406": { $ref: "#/components/responses/NaoEncontrado" }
+    put:
+      tags: [Associação Role Precedencia]
+      summary: Altera precedência
+      security: [ { bearerAuth: [] } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AsRolePrecedenciaIn" } } }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/AsRolePrecedenciaOut" } } }
+        "401": { $ref: "#/components/responses/NaoAutorizado" }
+        "406": { $ref: "#/components/responses/NaoEncontrado" }
+        "422": { $ref: "#/components/responses/Invalido" }
+    delete:
+      tags: [Associação Role Precedencia]
+      summary: Remove precedência (soft delete)
+      security: [ { bearerAuth: [] } ]
+      responses:
+        "200": { $ref: "#/components/responses/Deletado" }
+        "401": { $ref: "#/components/responses/NaoAutorizado" }
+        "406": { $ref: "#/components/responses/NaoEncontrado" }
