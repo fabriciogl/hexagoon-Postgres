@@ -69,6 +69,12 @@ Regras e ações de uma operação compartilham o mesmo estado (`operacao`). Por
 - **Mensagem de usuário inexistente em `/as_usuario_role`:** a mensagem mostrava `id None`; agora mostra o `usuario_id` informado.
 - **Role root (`/role`):** a role root não pode ser removida (`DELETE /role/{id}` responde 422) e sua sigla não pode ser trocada (`PUT` responde 422; a descrição continua editável). No Python era possível apagá-la, o que deixava o sistema sem superusuário.
 - **Usuário root (`/usuario`):** o usuário root (o do `root_email`) não pode ser inativado nem deletado; `DELETE /usuario/{id}` e `DELETE /usuario/{id}/inactivate` respondem 422. Nome e senha continuam editáveis.
+- **Só root mexe no que é root:** no Python, qualquer admin podia se promover a superusuário. Agora as operações abaixo exigem que quem chama já seja root; um admin recebe 401 "Usuário sem permissão.":
+  - alterar, inativar ou remover um usuário que tem a role root, por exemplo trocar a senha do root;
+  - criar, alterar ou remover uma associação usuário-role que envolva a role root;
+  - criar, alterar ou remover uma precedência com `sub_role` = root. Uma precedência `admin > root` daria root a todos os admins.
+
+  Fora disso, o admin continua administrando usuários, roles e associações comuns. As regras usam `Requisicao.ExigeRoot` (`internal/web/seguranca.go`) e estão cobertas por `teste/escalada_test.go`.
 - **Proteção da role root:** a regra "não remover a role root do usuário root" passa a valer também no `PUT /as_usuario_role/{id}`, porque trocar o usuário ou a role dessa associação tem o mesmo efeito que removê-la.
 - **Precedência duplicada:** a verificação em `POST /as_role_precedencia` acessava um atributo inexistente (`a.role.sigla`) e respondia 500 sempre que a precedência já tinha alguma sub-role. Agora responde 422 "Precedencia possui a role informada.".
 - **Arquivos estáticos:** `/estaticos` aceita apenas GET e HEAD, como o `StaticFiles` do Starlette.

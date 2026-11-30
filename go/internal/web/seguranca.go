@@ -79,3 +79,45 @@ func validaRole(rq *Requisicao, escopos []string) error {
 		"email", email, "url", rq.HTTP.URL.String(), "metodo", rq.HTTP.Method)
 	return erros.NaoAutorizado("Usuário sem permissão.")
 }
+
+// TemRoot informa se o usuário tem a role root (direta ou herdada via precedência).
+func (rq *Requisicao) TemRoot(usuarioID int32) (bool, error) {
+	siglas, err := rq.Q.ListaSiglasAutorizadas(rq.Ctx, &usuarioID)
+	if err != nil {
+		return false, err
+	}
+	for _, s := range siglas {
+		if s != nil && *s == rq.Cfg.RootRole {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// RoleEhRoot informa se a role de id informado é a role root. nil = false.
+func (rq *Requisicao) RoleEhRoot(roleID *int32) (bool, error) {
+	if roleID == nil {
+		return false, nil
+	}
+	r, err := rq.Q.BuscaRole(rq.Ctx, *roleID)
+	if banco.NaoEncontrado(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return r.Sigla != nil && *r.Sigla == rq.Cfg.RootRole, nil
+}
+
+// ExigeRoot é usado pelas regras quando a operação envolve a role root: só quem já é
+// root pode executá-la, para que um admin não consiga se promover a superusuário.
+// Responde como valida_role ("Usuário sem permissão.", 401).
+func (rq *Requisicao) ExigeRoot(motivo string) error {
+	ok, err := rq.TemRoot(rq.Usuario.ID)
+	if err != nil || ok {
+		return err
+	}
+	rq.Log.Error("Operação restrita ao root negada", "motivo", motivo,
+		"email", Texto(rq.Usuario.Email), "url", rq.HTTP.URL.String(), "metodo", rq.HTTP.Method)
+	return erros.NaoAutorizado("Usuário sem permissão.")
+}

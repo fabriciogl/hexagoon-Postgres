@@ -24,7 +24,8 @@ var Regras = pipeline.Novo[*operacao]("UsuarioRegras").
 	Registra(camposObrigatorios, "create_0").
 	Registra(emailNaoCadastrado, "create_1").
 	Registra(existeEAtivo, "find_1", "inactivate_1", "update_1").
-	Registra(emailInalterado, "update_2").
+	Registra(exigeRootParaAlterarRoot, "update_2", "inactivate_3", "softdelete_3").
+	Registra(emailInalterado, "update_3").
 	Registra(existe, "softdelete_1").
 	Registra(naoAfetaUsuarioRoot, "inactivate_2", "softdelete_2")
 
@@ -86,4 +87,15 @@ func naoAfetaUsuarioRoot(o *operacao) error {
 		return erros.Regra("Não é possível inativar ou remover o usuário root.")
 	}
 	return nil
+}
+
+// exigeRootParaAlterarRoot (nova): alterar, inativar ou remover um usuário que tem a
+// role root exige ser root. Sem isso um admin poderia trocar a senha do root e entrar
+// como ele.
+func exigeRootParaAlterarRoot(o *operacao) error {
+	alvoRoot, err := o.TemRoot(o.data.ID)
+	if err != nil || !alvoRoot {
+		return err
+	}
+	return o.ExigeRoot("alteração de usuário root")
 }

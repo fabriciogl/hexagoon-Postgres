@@ -45,9 +45,10 @@ var Regras = pipeline.Novo[*operacao]("AsUsuarioRoleRegras").
 	Registra(camposObrigatorios, "create_1").
 	Registra(existe, "find_1", "update_1", "softdelete_1").
 	Registra(referenciasExistem, "create_2", "update_2").
-	Registra(roleNaoDuplicada, "create_3", "update_3").
-	Registra(naoAlteraRootDoRoot, "update_4").
-	Registra(naoRemoveRootDoRoot, "softdelete_2")
+	Registra(exigeRootParaRoleRoot, "create_3", "update_3", "softdelete_2").
+	Registra(roleNaoDuplicada, "create_4", "update_4").
+	Registra(naoAlteraRootDoRoot, "update_5").
+	Registra(naoRemoveRootDoRoot, "softdelete_3")
 
 func camposObrigatorios(o *operacao) error {
 	return web.Obrigatorios(
@@ -142,6 +143,21 @@ func naoAlteraRootDoRoot(o *operacao) error {
 	mudaRole := o.model.RoleID != nil && *o.model.RoleID != d.RoleID
 	if mudaUsuario || mudaRole {
 		return erros.Regra("Não é possível remover a role do usuário root.")
+	}
+	return nil
+}
+
+// exigeRootParaRoleRoot (nova): atribuir, alterar ou remover a role root de alguém
+// exige ser root. Vale para a role nova (create/update) e para a atual (update/delete).
+func exigeRootParaRoleRoot(o *operacao) error {
+	for _, id := range []*int32{o.model.RoleID, o.data.RoleID} {
+		root, err := o.RoleEhRoot(id)
+		if err != nil {
+			return err
+		}
+		if root {
+			return o.ExigeRoot("associação com a role root")
+		}
 	}
 	return nil
 }

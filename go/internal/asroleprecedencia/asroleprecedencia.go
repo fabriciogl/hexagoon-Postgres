@@ -44,7 +44,8 @@ var Regras = pipeline.Novo[*operacao]("AsRolePrecedenciaRegras").
 	Registra(camposObrigatorios, "create_1").
 	Registra(existe, "find_1", "update_1", "softdelete_1").
 	Registra(rolesExistem, "create_2", "update_2").
-	Registra(subRoleNaoDuplicada, "create_3", "update_3")
+	Registra(exigeRootParaSubRoleRoot, "create_3", "update_3", "softdelete_2").
+	Registra(subRoleNaoDuplicada, "create_4", "update_4")
 
 func camposObrigatorios(o *operacao) error {
 	return web.Obrigatorios(
@@ -100,6 +101,22 @@ func subRoleNaoDuplicada(o *operacao) error {
 	}
 	if possui {
 		return erros.Regra("Precedencia possui a role informada.")
+	}
+	return nil
+}
+
+// exigeRootParaSubRoleRoot (nova): uma precedência com sub_role = root faz a role
+// precedente herdar o acesso de root (ex.: admin > root daria root a todo admin).
+// Criar, alterar ou remover esse tipo de precedência exige ser root.
+func exigeRootParaSubRoleRoot(o *operacao) error {
+	for _, id := range []*int32{o.model.SubRoleID, o.data.SubRoleID} {
+		root, err := o.RoleEhRoot(id)
+		if err != nil {
+			return err
+		}
+		if root {
+			return o.ExigeRoot("precedência com sub-role root")
+		}
 	}
 	return nil
 }
