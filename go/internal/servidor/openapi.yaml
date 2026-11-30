@@ -291,12 +291,13 @@ paths:
         "422": { $ref: "#/components/responses/Invalido" }
     delete:
       tags: [Role]
-      summary: Soft delete de role
+      summary: Soft delete de role (a role root não pode ser removida)
       security: [ { bearerAuth: [] } ]
       responses:
         "200": { $ref: "#/components/responses/Deletado" }
         "401": { $ref: "#/components/responses/NaoAutorizado" }
         "406": { $ref: "#/components/responses/NaoEncontrado" }
+        "422": { $ref: "#/components/responses/Invalido" }
 
   # ---------------- Associação Usuário Role ----------------
   /as_usuario_role:

@@ -24,7 +24,9 @@ type operacao struct {
 var Regras = pipeline.Novo[*operacao]("RoleRegras").
 	Registra(camposObrigatorios, "create_1").
 	Registra(siglaUnica, "create_2", "update_2").
-	Registra(existe, "find_1", "update_1", "softdelete_1")
+	Registra(existe, "find_1", "update_1", "softdelete_1").
+	Registra(naoAlteraSiglaRoot, "update_3").
+	Registra(naoRemoveRoleRoot, "softdelete_2")
 
 // camposObrigatorios: no Python não havia regras de create, e uma role sem sigla ou
 // descrição era gravada e quebrava o response_model (500).
@@ -59,6 +61,30 @@ func existe(o *operacao) error {
 	}
 	o.data = r
 	return err
+}
+
+// ehRoleRoot: a role carregada é a role root (settings root_role)?
+func ehRoleRoot(o *operacao) bool {
+	return web.Texto(o.data.Sigla) == o.Cfg.RootRole
+}
+
+// naoRemoveRoleRoot (nova): sem a role root ninguém teria acesso de superusuário,
+// e a carga inicial a recriaria órfã no próximo start.
+func naoRemoveRoleRoot(o *operacao) error {
+	if ehRoleRoot(o) {
+		return erros.Regra("Não é possível remover a role root.")
+	}
+	return nil
+}
+
+// naoAlteraSiglaRoot (nova): a role root é identificada pela sigla (autorização,
+// carga inicial e proteção da associação do usuário root), então trocá-la equivale a
+// removê-la. A descrição continua podendo ser alterada.
+func naoAlteraSiglaRoot(o *operacao) error {
+	if ehRoleRoot(o) && o.model.Sigla != nil && *o.model.Sigla != o.Cfg.RootRole {
+		return erros.Regra("Não é possível alterar a sigla da role root.")
+	}
+	return nil
 }
 
 // ---------- ações (RoleAcoes) ----------

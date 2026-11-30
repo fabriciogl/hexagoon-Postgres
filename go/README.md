@@ -67,6 +67,7 @@ Regras e ações de uma operação compartilham o mesmo estado (`operacao`). Por
 - **Role (`POST/PUT /role`):** `sigla` e `descricao` são obrigatórios no create. A sigla também precisa ser única, já que a autorização é decidida pela sigla; duplicada, a resposta é 422.
 - **Associações (`/as_usuario_role` e `/as_role_precedencia`):** os dois ids são obrigatórios no create. No update, o código passa a verificar se os ids informados existem (406) e se a associação ficaria duplicada (422). No Python, um id inexistente virava um 406 genérico por erro de chave estrangeira, e a duplicidade não era verificada.
 - **Mensagem de usuário inexistente em `/as_usuario_role`:** a mensagem mostrava `id None`; agora mostra o `usuario_id` informado.
+- **Role root (`/role`):** a role root não pode ser removida (`DELETE /role/{id}` responde 422) e sua sigla não pode ser trocada (`PUT` responde 422; a descrição continua editável). No Python era possível apagá-la, o que deixava o sistema sem superusuário.
 - **Proteção da role root:** a regra "não remover a role root do usuário root" passa a valer também no `PUT /as_usuario_role/{id}`, porque trocar o usuário ou a role dessa associação tem o mesmo efeito que removê-la.
 - **Precedência duplicada:** a verificação em `POST /as_role_precedencia` acessava um atributo inexistente (`a.role.sigla`) e respondia 500 sempre que a precedência já tinha alguma sub-role. Agora responde 422 "Precedencia possui a role informada.".
 - **Arquivos estáticos:** `/estaticos` aceita apenas GET e HEAD, como o `StaticFiles` do Starlette.

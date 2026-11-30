@@ -91,4 +91,39 @@ func TestRole(t *testing.T) {
 			t.Fatalf("detail: %v", r.corpo["detail"])
 		}
 	})
+
+	t.Run("nao_remove_role_root", func(t *testing.T) {
+		r := requisita(t, "DELETE", "/role/1", token, nil)
+		esperaStatus(t, r, http.StatusUnprocessableEntity)
+		if r.corpo["detail"] != "Não é possível remover a role root." {
+			t.Fatalf("detail: %v", r.corpo["detail"])
+		}
+		var deletadoEm *time.Time
+		_ = pool.QueryRow(ctx, `SELECT deletado_em FROM role WHERE id = 1`).Scan(&deletadoEm)
+		if deletadoEm != nil {
+			t.Fatal("role root foi deletada")
+		}
+	})
+
+	t.Run("nao_altera_sigla_root", func(t *testing.T) {
+		r := requisita(t, "PUT", "/role/1", token, map[string]string{"sigla": "super"})
+		esperaStatus(t, r, http.StatusUnprocessableEntity)
+		if r.corpo["detail"] != "Não é possível alterar a sigla da role root." {
+			t.Fatalf("detail: %v", r.corpo["detail"])
+		}
+	})
+
+	t.Run("root_ainda_aceita_descricao_e_mesma_sigla", func(t *testing.T) {
+		r := requisita(t, "PUT", "/role/1", token, map[string]string{"sigla": "root", "descricao": "superusuário"})
+		esperaStatus(t, r, http.StatusOK)
+		if r.corpo["descricao"] != "superusuário" {
+			t.Fatalf("corpo: %s", r.bruto)
+		}
+	})
+
+	t.Run("outras_roles_continuam_deletaveis", func(t *testing.T) {
+		r := requisita(t, "POST", "/role", token, map[string]string{"sigla": "temp", "descricao": "temporária"})
+		esperaStatus(t, r, http.StatusCreated)
+		esperaStatus(t, requisita(t, "DELETE", fmt.Sprintf("/role/%v", r.corpo["id"]), token, nil), http.StatusOK)
+	})
 }
