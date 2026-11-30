@@ -25,7 +25,8 @@ var Regras = pipeline.Novo[*operacao]("UsuarioRegras").
 	Registra(emailNaoCadastrado, "create_1").
 	Registra(existeEAtivo, "find_1", "inactivate_1", "update_1").
 	Registra(emailInalterado, "update_2").
-	Registra(existe, "softdelete_1")
+	Registra(existe, "softdelete_1").
+	Registra(naoAfetaUsuarioRoot, "inactivate_2", "softdelete_2")
 
 // camposObrigatorios: no Python os campos eram Optional também no create, e um
 // usuário sem nome/email/senha era gravado e depois quebrava o response_model (500).
@@ -75,4 +76,14 @@ func existe(o *operacao) error {
 	}
 	o.data = u
 	return err
+}
+
+// naoAfetaUsuarioRoot (nova): o usuário root (settings root_email) não pode ser
+// inativado nem deletado; se fosse o único com a role root, o sistema ficaria sem
+// superusuário. Alterar nome e senha continua permitido (o email já é imutável).
+func naoAfetaUsuarioRoot(o *operacao) error {
+	if web.Texto(o.data.Email) == o.Cfg.RootEmail {
+		return erros.Regra("Não é possível inativar ou remover o usuário root.")
+	}
+	return nil
 }

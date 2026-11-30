@@ -228,17 +228,18 @@ paths:
         "422": { $ref: "#/components/responses/Invalido" }
     delete:
       tags: [Usuário]
-      summary: Soft delete de usuário
+      summary: Soft delete de usuário (o usuário root não pode)
       security: [ { bearerAuth: [] } ]
       responses:
         "200": { $ref: "#/components/responses/Deletado" }
         "401": { $ref: "#/components/responses/NaoAutorizado" }
         "406": { $ref: "#/components/responses/NaoEncontrado" }
+        "422": { $ref: "#/components/responses/Invalido" }
   /usuario/{id}/inactivate:
     parameters: [ { $ref: "#/components/parameters/id" } ]
     delete:
       tags: [Usuário]
-      summary: Inativa usuário
+      summary: Inativa usuário (o usuário root não pode)
       security: [ { bearerAuth: [] } ]
       responses:
         "200":
@@ -246,6 +247,7 @@ paths:
           content: { application/json: { schema: { $ref: "#/components/schemas/Resultado" } } }
         "401": { $ref: "#/components/responses/NaoAutorizado" }
         "406": { $ref: "#/components/responses/NaoEncontrado" }
+        "422": { $ref: "#/components/responses/Invalido" }
 
   # ---------------- Role ----------------
   /role:

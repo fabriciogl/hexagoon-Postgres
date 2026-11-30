@@ -145,6 +145,31 @@ func TestUsuario(t *testing.T) {
 		esperaStatus(t, requisita(t, "GET", "/usuario/abc", token, nil), http.StatusUnprocessableEntity)
 	})
 
+	t.Run("nao_inativa_usuario_root", func(t *testing.T) {
+		r := requisita(t, "DELETE", "/usuario/1/inactivate", token, nil)
+		esperaStatus(t, r, http.StatusUnprocessableEntity)
+		if r.corpo["detail"] != "Não é possível inativar ou remover o usuário root." {
+			t.Fatalf("detail: %v", r.corpo["detail"])
+		}
+		var ativo bool
+		_ = pool.QueryRow(ctx, `SELECT ativo FROM usuario WHERE id = 1`).Scan(&ativo)
+		if !ativo {
+			t.Fatal("usuário root foi inativado")
+		}
+	})
+
+	t.Run("nao_remove_usuario_root", func(t *testing.T) {
+		r := requisita(t, "DELETE", "/usuario/1", token, nil)
+		esperaStatus(t, r, http.StatusUnprocessableEntity)
+		var deletadoEm *time.Time
+		_ = pool.QueryRow(ctx, `SELECT deletado_em FROM usuario WHERE id = 1`).Scan(&deletadoEm)
+		if deletadoEm != nil {
+			t.Fatal("usuário root foi deletado")
+		}
+		// o token do root continua válido
+		esperaStatus(t, requisita(t, "GET", "/usuario/1", token, nil), http.StatusOK)
+	})
+
 	// Erro do banco (DataError no SQLAlchemy) vira 406 e nada é gravado.
 	t.Run("nome_maior_que_coluna", func(t *testing.T) {
 		longo := strings.Repeat("x", 151)
